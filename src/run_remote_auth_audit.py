@@ -210,33 +210,18 @@ def load_keys_into_agent(keys: list[Path], env: dict[str, str]) -> None:
             print(f"\n[SKIP] Skipped {key_path}", file=sys.stderr)
 
 
-def run_remote_audit(
+def run_remote_script(
     host_alias: str,
     config_path: Path,
     script_path: Path,
-    remote_file: str,
-    remote_user: str,
-    remote_host: str,
+    remote_cmd: str,
     timeout: int,
     env: dict[str, str],
 ) -> tuple[bool, str, str]:
     """
-    Execute the local audit script remotely on `host_alias` via `ssh ... python3 -`.
+    Pipe a local Python script to the SSH command for `host_alias`.
     Allows interactive prompts (BatchMode=no) when keys/auth require them.
     """
-    host_label = remote_host or host_alias
-    remote_args = [
-        "python3",
-        "-",
-        "--file",
-        remote_file,
-        "--host",
-        host_label,
-    ]
-    if remote_user:
-        remote_args.extend(["--user", remote_user])
-
-    remote_cmd = " ".join(shlex.quote(arg) for arg in remote_args)
     ssh_cmd = [
         "ssh",
         "-F",
@@ -275,10 +260,19 @@ def run_remote_audit(
     return True, stdout_str, stderr_str
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Load SSH keys into ssh-agent and run audit_authorized_keys.py across hosts in ~/.ssh/config."
-    )
+def main(*, inventory: bool = False) -> None:
+    if inventory:
+        from audit_ssh_keys import TSV_HEADER
+
+        script_name = "audit_ssh_keys.py"
+        description = "Catalog public key files across hosts in your SSH config."
+        header = TSV_HEADER
+    else:
+        script_name = "audit_authorized_keys.py"
+        description = "Audit authorized_keys across hosts in your SSH config."
+        header = "Fingerprint\tTarget\tLine\tDetails"
+
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
         "-c",
         "--config",
@@ -288,21 +282,30 @@ def main() -> None:
     parser.add_argument(
         "-s",
         "--script",
-        default=str(Path(__file__).with_name("audit_authorized_keys.py")),
-        help="Path to the local audit script (default: audit_authorized_keys.py beside this runner).",
+        default=str(Path(__file__).with_name(script_name)),
+        help=f"Path to the local script (default: {script_name} beside this runner).",
     )
-    parser.add_argument(
-        "-f",
-        "--file",
-        default="~/.ssh/authorized_keys",
-        help="Remote authorized_keys path to audit (default: ~/.ssh/authorized_keys).",
-    )
-    parser.add_argument(
-        "-u",
-        "--user",
-        default="",
-        help="Optional user override passed to remote script (default: detected on remote host).",
-    )
+    if inventory:
+        parser.add_argument(
+            "-p",
+            "--path",
+            default="~/.ssh",
+            help="Remote directory to scan (default: ~/.ssh).",
+        )
+        parser.add_argument("-r", "--recursive", action="store_true", help="Scan subdirectories as well.")
+    else:
+        parser.add_argument(
+            "-f",
+            "--file",
+            default="~/.ssh/authorized_keys",
+            help="Remote authorized_keys path to audit (default: ~/.ssh/authorized_keys).",
+        )
+        parser.add_argument(
+            "-u",
+            "--user",
+            default="",
+            help="Optional user override passed to remote script (default: detected on remote host).",
+        )
     parser.add_argument(
         "--preload-mode",
         choices=["config", "all", "none"],
@@ -371,16 +374,28 @@ def main() -> None:
             load_keys_into_agent(discover_private_keys(key_dirs), env)
 
         if args.header:
-            print("Fingerprint\tTarget\tLine\tDetails")
+            print(header)
 
         for host_alias in hosts:
-            ok, out, err = run_remote_audit(
+            if inventory:
+                remote_cmd = shlex.join(["python3", "-", "--path", args.path])
+                if args.recursive:
+                    remote_cmd += " --recursive"
+                remote_cmd = (
+                    'user=$(id -un) && ' + remote_cmd
+                    + ' --origin "$user"' + shlex.quote(f"@{host_alias}")
+                )
+            else:
+                remote_args = ["python3", "-", "--file", args.file, "--host", host_alias]
+                if args.user:
+                    remote_args.extend(["--user", args.user])
+                remote_cmd = shlex.join(remote_args)
+
+            ok, out, err = run_remote_script(
                 host_alias=host_alias,
                 config_path=config_path,
                 script_path=script_path,
-                remote_file=args.file,
-                remote_user=args.user,
-                remote_host=host_alias,
+                remote_cmd=remote_cmd,
                 timeout=args.timeout,
                 env=env,
             )
@@ -390,13 +405,12 @@ def main() -> None:
                 print(f"[WARN] {host_alias}: {clean_err}", file=sys.stderr)
                 continue
 
+            if err:
+                print(f"[WARN] {host_alias}: {sanitize_tsv_field(err)}", file=sys.stderr)
+
             for line in out.splitlines():
-                stripped = line.strip()
-                if not stripped:
-                    continue
-                if stripped.startswith("Fingerprint\tTarget\tLine\tDetails"):
-                    continue
-                print(stripped)
+                if line.strip() and line != header:
+                    print(line)
     finally:
         stop_ssh_agent(temp_agent_pid)
 

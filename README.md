@@ -18,7 +18,10 @@ python3 src/audit_ssh_keys.py -o this-machine --header > ssh_keys_catalog.tsv
 # Audit the current user's ~/.ssh/authorized_keys.
 python3 src/audit_authorized_keys.py --header > authorized_keys.tsv
 
-# Audit selected SSH host aliases. Replace my-server with an alias from ~/.ssh/config.
+# Catalog public key files on selected hosts. Replace my-server with an SSH alias.
+python3 src/run_remote_key_catalog.py --only my-server --header > remote_ssh_keys_catalog.tsv
+
+# Audit authorized_keys on selected hosts.
 python3 src/run_remote_auth_audit.py --only my-server --header > remote_authorized_keys.tsv
 ```
 

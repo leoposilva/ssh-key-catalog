@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 
+TSV_HEADER = "FileName\tAlgorithm\tSize\tFingerprint\tComment\tOrigin\tDate\tGoal"
+
+
 def parse_ssh_keygen_line(line: str) -> tuple[str, str, str, str]:
     """Extract size, fingerprint, comment, and algorithm from ssh-keygen output."""
     parts = line.strip().split(None, 2)
@@ -115,7 +118,7 @@ def main() -> None:
         sys.exit(1)
 
     if args.header:
-        print("FileName\tAlgorithm\tSize\tFingerprint\tComment\tOrigin\tDate\tGoal")
+        print(TSV_HEADER)
 
     iterator = root_dir.rglob("*.pub") if args.recursive else root_dir.glob("*.pub")
     pub_files = sorted(p for p in iterator if p.is_file())

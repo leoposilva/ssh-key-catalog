@@ -9,6 +9,7 @@ Scripts in Python to inventory local SSH public keys, audit `authorized_keys` fi
 | `audit_ssh_keys.py` | Scans a directory for `*.pub` keys and extracts metadata and `SHA256` fingerprints. | TSV (`FileName`, `Algorithm`, `Size`, `Fingerprint`, `Comment`, `Origin`, `Date`, `Goal`) |
 | `audit_authorized_keys.py` | Audits an `authorized_keys` file and computes the `SHA256` fingerprint of each entry. | TSV (`Fingerprint`, `Target`, `Line`, `Details`) |
 | `run_remote_auth_audit.py` | Reads host aliases from `~/.ssh/config`, manages `ssh-agent` key loading, and runs `audit_authorized_keys.py` remotely over SSH. | TSV (`Fingerprint`, `Target`, `Line`, `Details`) |
+| `run_remote_key_catalog.py` | Inventories public key files on SSH hosts and labels each row with the remote account and SSH alias. | Same TSV columns as `audit_ssh_keys.py` |
 
 ## Requirements
 
@@ -103,7 +104,21 @@ python3 run_remote_auth_audit.py --header --preload-mode all --keys-dir ~/.ssh ~
 * **Exit status** is nonzero if any host audit fails. The runner continues auditing the remaining hosts and prints their results.
 
 
-## 4. Quick manual shell command to extract info for google sheet
+## 4. `run_remote_key_catalog.py`
+
+Runs `audit_ssh_keys.py` over SSH for each concrete host alias in your SSH config. It scans the login account's `~/.ssh` directory for `*.pub` files and reports `user@alias` in the `Origin` column. Each SSH alias selects the account configured for that connection.
+
+```bash
+# Catalog all concrete host aliases
+python3 run_remote_key_catalog.py --header > remote_ssh_keys_catalog.tsv
+
+# Include subdirectories on selected hosts
+python3 run_remote_key_catalog.py --only web-deploy nas --recursive --header > remote_ssh_keys_catalog.tsv
+```
+
+Use `--path` to scan a different remote directory. The runner shares the authorization runner's SSH config, host filters, timeout, and key preload options. If a host fails, it reports the error to stderr, continues with other hosts, and exits with a nonzero status.
+
+## 5. Quick manual shell command for Google Sheets
 ```bash
 key=~/.ssh/id_ed25519_rpi_reverse_tunnel && read -r bits fp rest < <(ssh-keygen -lf "$key") && algo="${rest##*\(}" && algo="${algo%\)}" && comment="${rest% \(*}" && printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t\n" "$(basename "${key%.pub}")" "$algo" "$bits" "$fp" "$comment" "personal-pc" "$(date -r "$key" +%F)"
 ```
