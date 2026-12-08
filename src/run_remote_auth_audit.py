@@ -212,6 +212,7 @@ def load_keys_into_agent(keys: list[Path], env: dict[str, str]) -> None:
 
 def run_remote_audit(
     host_alias: str,
+    config_path: Path,
     script_path: Path,
     remote_file: str,
     remote_user: str,
@@ -238,10 +239,13 @@ def run_remote_audit(
     remote_cmd = " ".join(shlex.quote(arg) for arg in remote_args)
     ssh_cmd = [
         "ssh",
+        "-F",
+        str(config_path),
         "-o",
         "BatchMode=no",
         "-o",
         f"ConnectTimeout={timeout}",
+        "--",
         host_alias,
         remote_cmd,
     ]
@@ -284,8 +288,8 @@ def main() -> None:
     parser.add_argument(
         "-s",
         "--script",
-        default="audit_authorized_keys.py",
-        help="Path to local audit_authorized_keys.py script (default: ./audit_authorized_keys.py).",
+        default=str(Path(__file__).with_name("audit_authorized_keys.py")),
+        help="Path to the local audit script (default: audit_authorized_keys.py beside this runner).",
     )
     parser.add_argument(
         "-f",
@@ -359,6 +363,7 @@ def main() -> None:
     env = os.environ.copy()
     temp_agent_pid = ensure_ssh_agent(env)
 
+    had_failure = False
     try:
         if args.preload_mode == "config":
             load_keys_into_agent(parse_ssh_config_identity_files(config_path), env)
@@ -371,6 +376,7 @@ def main() -> None:
         for host_alias in hosts:
             ok, out, err = run_remote_audit(
                 host_alias=host_alias,
+                config_path=config_path,
                 script_path=script_path,
                 remote_file=args.file,
                 remote_user=args.user,
@@ -379,6 +385,7 @@ def main() -> None:
                 env=env,
             )
             if not ok:
+                had_failure = True
                 clean_err = sanitize_tsv_field(err)
                 print(f"[WARN] {host_alias}: {clean_err}", file=sys.stderr)
                 continue
@@ -392,6 +399,9 @@ def main() -> None:
                 print(stripped)
     finally:
         stop_ssh_agent(temp_agent_pid)
+
+    if had_failure:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

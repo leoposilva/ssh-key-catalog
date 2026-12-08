@@ -72,8 +72,8 @@ Parses concrete `Host` entries from `~/.ssh/config` (ignoring wildcards such as 
 
 ### Key Options
 
-* `-c`, `--config`: Path to SSH config file (default: `~/.ssh/config`).
-* `-s`, `--script`: Path to local `audit_authorized_keys.py` (default: `./audit_authorized_keys.py`).
+* `-c`, `--config`: SSH config used to discover aliases and configure SSH connections (default: `~/.ssh/config`).
+* `-s`, `--script`: Path to local `audit_authorized_keys.py` (defaults to the copy beside the runner).
 * `-f`, `--file`: Remote `authorized_keys` path to audit (default: `~/.ssh/authorized_keys`).
 * `-u`, `--user`: Optional remote user override passed to `audit_authorized_keys.py`.
 * `--preload-mode`: How keys are loaded into `ssh-agent` at startup: `config` (`IdentityFile` entries from SSH config, default), `all` (scan `--keys-dir`), or `none`.
@@ -100,9 +100,10 @@ python3 run_remote_auth_audit.py --header --preload-mode all --keys-dir ~/.ssh ~
 
 * **TSV data** is written to `stdout`, so `>` and `>>` produce clean TSV files ready to import or paste into a spreadsheet.
 * **Status messages, warnings, and passphrase prompts** are written to `stderr` so they do not pollute the TSV output.
+* **Exit status** is nonzero if any host audit fails. The runner continues auditing the remaining hosts and prints their results.
 
 
 ## 4. Quick manual shell command to extract info for google sheet
 ```bash
-key=~/.ssh/id_ed25519_rpi_reverse_tunnel && read -r bits fp rest < <(ssh-keygen -lf "$key") && algo="${rest##*\(}" && algo="${algo%\)}" && comment="${rest% \(*}" && printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t\n" "$(basename "${key%.pub}")" "$algo" "$bits" "$fp" "$comment" "pc-pessoal" "$(date -r "$key" +%F)"
+key=~/.ssh/id_ed25519_rpi_reverse_tunnel && read -r bits fp rest < <(ssh-keygen -lf "$key") && algo="${rest##*\(}" && algo="${algo%\)}" && comment="${rest% \(*}" && printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t\n" "$(basename "${key%.pub}")" "$algo" "$bits" "$fp" "$comment" "personal-pc" "$(date -r "$key" +%F)"
 ```

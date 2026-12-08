@@ -9,39 +9,34 @@ from pathlib import Path
 
 
 def parse_ssh_keygen_line(line: str) -> tuple[str, str, str, str]:
-    """
-    Extrai (tamanho, fingerprint, comentario, algoritmo) da saída de:
-    ssh-keygen -lf <ficheiro.pub>
-    Exemplo:
-    4096 SHA256:MuhWnRw3... leopoldo.silva@ccg.pt (RSA)
-    """
+    """Extract size, fingerprint, comment, and algorithm from ssh-keygen output."""
     parts = line.strip().split(None, 2)
     if len(parts) < 2:
-        raise ValueError(f"Linha inesperada do ssh-keygen: {line!r}")
+        raise ValueError(f"Unexpected ssh-keygen output: {line!r}")
 
-    tamanho = parts[0]
+    size = parts[0]
     fingerprint = parts[1]
-    resto = parts[2] if len(parts) == 3 else ""
+    remainder = parts[2] if len(parts) == 3 else ""
 
-    match = re.search(r"\(([^()]+)\)\s*$", resto)
+    match = re.search(r"\(([^()]+)\)\s*$", remainder)
     if match:
-        algoritmo = match.group(1).strip()
-        comentario = resto[: match.start()].strip()
+        algorithm = match.group(1).strip()
+        comment = remainder[: match.start()].strip()
     else:
-        algoritmo = ""
-        comentario = resto.strip()
+        algorithm = ""
+        comment = remainder.strip()
 
-    return tamanho, fingerprint, comentario, algoritmo
+    return size, fingerprint, comment, algorithm
 
 
 def get_file_date(path: Path) -> str:
-    """Devolve a data de modificação do ficheiro em AAAA-MM-DD."""
+    """Return the file modification date in YYYY-MM-DD format."""
     ts = path.stat().st_mtime
     dt = datetime.datetime.fromtimestamp(ts)
     return dt.strftime("%Y-%m-%d")
 
 
-def inspect_pub_key(pub_path: Path, origem: str) -> str | None:
+def inspect_pub_key(pub_path: Path, origin: str) -> str | None:
     try:
         proc = subprocess.run(
             ["ssh-keygen", "-lf", str(pub_path)],
@@ -51,82 +46,82 @@ def inspect_pub_key(pub_path: Path, origem: str) -> str | None:
         )
     except FileNotFoundError:
         print(
-            "Erro: 'ssh-keygen' não foi encontrado no PATH. "
-            "Instale o OpenSSH Client (no Windows: Definições -> Funcionalidades opcionais -> OpenSSH Client).",
+            "Error: 'ssh-keygen' was not found in PATH. "
+            "Install the OpenSSH client.",
             file=sys.stderr,
         )
         sys.exit(1)
     except subprocess.CalledProcessError as exc:
-        print(f"Aviso: não foi possível ler '{pub_path}': {exc.stderr.strip()}", file=sys.stderr)
+        print(f"Warning: could not read '{pub_path}': {exc.stderr.strip()}", file=sys.stderr)
         return None
 
     first_line = proc.stdout.strip().splitlines()[0] if proc.stdout.strip() else ""
     if not first_line:
         return None
 
-    tamanho, fingerprint, comentario, algoritmo = parse_ssh_keygen_line(first_line)
+    size, fingerprint, comment, algorithm = parse_ssh_keygen_line(first_line)
 
     filename = pub_path.stem
 
     priv_path = pub_path.with_suffix("")
     target_for_date = priv_path if priv_path.is_file() else pub_path
-    data = get_file_date(target_for_date)
+    date = get_file_date(target_for_date)
 
     return "\t".join([
         filename,
-        algoritmo,
-        tamanho,
+        algorithm,
+        size,
         fingerprint,
-        comentario,
-        origem,
-        data,
-        "",  # Objetivo (para preencher manualmente)
+        comment,
+        origin,
+        date,
+        "",  # Goal (fill in manually)
     ])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Gera linhas TSV do catálogo de chaves SSH a partir de ficheiros .pub."
+        description="Export an SSH public key catalog as TSV."
     )
     parser.add_argument(
         "-p",
-        "--pasta",
+        "--path",
         default=str(Path.home() / ".ssh"),
-        help="Pasta onde procurar ficheiros *.pub (por omissão: ~/.ssh).",
+        help="Directory to scan for *.pub files (default: ~/.ssh).",
     )
     parser.add_argument(
         "-o",
-        "--origem",
+        "--origin",
         required=True,
-        help="Nome da origem/máquina a registar (ex.: orion, pc-pessoal, backup-usb).",
+        help="Origin label for the inventory (for example, personal-pc or usb-backup).",
     )
     parser.add_argument(
         "-r",
         "--recursive",
         action="store_true",
-        help="Procura também em subpastas dentro da pasta indicada.",
+        help="Scan subdirectories as well.",
     )
     parser.add_argument(
         "--header",
         action="store_true",
-        help="Imprime a linha de cabeçalho antes dos resultados.",
+        help="Print the TSV header before the results.",
     )
 
     args = parser.parse_args()
-    root_dir = Path(os.path.expanduser(args.pasta)).resolve()
+    root_dir = Path(os.path.expanduser(args.path)).resolve()
 
     if not root_dir.exists() or not root_dir.is_dir():
-        print(f"Erro: a pasta '{root_dir}' não existe ou não é um diretório.", file=sys.stderr)
+        print(f"Error: '{root_dir}' does not exist or is not a directory.", file=sys.stderr)
         sys.exit(1)
 
     if args.header:
-        print("FileName\tAlgorítmo\tTamanho\tFingerprint\tComentário\tOrigem\tData\tObjetivo")
+        print("FileName\tAlgorithm\tSize\tFingerprint\tComment\tOrigin\tDate\tGoal")
 
     iterator = root_dir.rglob("*.pub") if args.recursive else root_dir.glob("*.pub")
     pub_files = sorted(p for p in iterator if p.is_file())
 
     for pub_file in pub_files:
-        row = inspect_pub_key(pub_file, args.origem)
+        row = inspect_pub_key(pub_file, args.origin)
         if row:
             print(row)
 

@@ -19,9 +19,9 @@ python3 src/audit_ssh_keys.py -o this-machine --header > ssh_keys_catalog.tsv
 python3 src/audit_authorized_keys.py --header > authorized_keys.tsv
 
 # Audit selected SSH host aliases. Replace my-server with an alias from ~/.ssh/config.
-python3 src/run_remote_auth_audit.py -s src/audit_authorized_keys.py --only my-server --header > remote_authorized_keys.tsv
+python3 src/run_remote_auth_audit.py --only my-server --header > remote_authorized_keys.tsv
 ```
 
 The inventory includes each key's filename, algorithm, size, fingerprint, comment, origin label, and file modification date. The authorization audit includes the fingerprint, target account and host, line number, and entry details.
 
-The [script guide](src/README.md) covers the available audit modes and the Bash inventory script. For the local inventory, use `-p` to choose a directory and `-o` to set the origin label. Run any Python script with `--help` to see the flags it accepts.
+The [script guide](src/README.md) covers the available audit modes and a manual Bash command. For the local inventory, use `--path` to choose a directory and `--origin` to set the origin label. Run any Python script with `--help` to see the flags it accepts.
